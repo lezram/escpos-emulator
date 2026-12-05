@@ -14,6 +14,45 @@ body { font-family: system-ui, sans-serif; display: flex; height: 100vh; backgro
   display: flex; flex-direction: column; overflow: hidden;
 }
 
+/* Collapse toggle — stays visible when the sidebar is collapsed so it can be reopened */
+#sidebar-toggle {
+  flex-shrink: 0; display: block; height: 32px; width: 100%; cursor: pointer; user-select: none;
+  background: #1c1c1c; color: #999; border: none; border-bottom: 1px solid #333;
+  font-size: 14px; line-height: 1; text-align: center;
+}
+#sidebar-toggle:hover { background: #262626; color: #ddd; }
+#sidebar-toggle::before { content: '⟨'; }
+body.sidebar-collapsed #sidebar-toggle::before { content: '⟩'; }
+
+/* The drawer's top border doubles as the drag handle — only in the stacked (narrow) layout */
+#sidebar-drag {
+  display: none; flex-shrink: 0; height: 8px; cursor: ns-resize;
+  touch-action: none; user-select: none; border-top: 1px solid transparent;
+}
+
+/* Collapsed, wide layout: the sidebar folds away to just the toggle strip */
+@media (min-width: 741px) {
+  body.sidebar-collapsed #sidebar { width: 40px; min-width: 40px; }
+}
+body.sidebar-collapsed #sidebar > *:not(#sidebar-toggle) { display: none; }
+
+/* Narrow viewport: a 280px sidebar would cover the receipt paper, so stack
+   vertically with the main area on top and the sidebar as a bottom drawer */
+@media (max-width: 740px) {
+  body { flex-direction: column; }
+  #main { order: -1; }
+  #sidebar {
+    width: 100%; min-width: 0; flex: none; max-height: 45vh;
+    border-right: none;
+  }
+  #sidebar-drag { display: block; border-top-color: #333; }
+  #sidebar-drag:hover, #sidebar-drag.dragging { border-top-color: #888; }
+  #sidebar-toggle::before { content: '▾'; }
+  body.sidebar-collapsed #sidebar-toggle::before { content: '▴'; }
+  /* Collapsed, narrow layout: the drawer folds down to a full-width toggle bar */
+  body.sidebar-collapsed #sidebar { width: 100%; min-width: 0; max-height: 32px; height: 32px; border-top: 1px solid #333; }
+}
+
 /* Filter bar */
 #filter-bar {
   display: flex; flex-direction: column; gap: 3px; padding: 8px; border-bottom: 1px solid #333;
@@ -139,6 +178,8 @@ body { font-family: system-ui, sans-serif; display: flex; height: 100vh; backgro
 <body>
 
 <div id="sidebar">
+  <div id="sidebar-drag" title="Drag to resize sidebar"></div>
+  <button id="sidebar-toggle" onclick="toggleSidebar()" title="Collapse / expand sidebar"></button>
   <div id="filter-bar"></div>
   <div id="list-header">Receipts <span id="count">(0)</span></div>
   <div id="receipt-list"></div>
@@ -574,6 +615,50 @@ function onPaperReductionChange() {
   if (entry) renderReceipt(entry.r, entry.p);
 }
 
+function toggleSidebar() {
+  document.body.classList.toggle('sidebar-collapsed');
+  const sidebar = document.getElementById('sidebar');
+  sidebar.style.height = '';
+  sidebar.style.maxHeight = '';
+}
+
+// 8px drag strip + 32px toggle bar: the smallest height with both visible
+const DRAG_MIN_H = 40;
+
+function initSidebarDrag() {
+  const handle = document.getElementById('sidebar-drag');
+  const sidebar = document.getElementById('sidebar');
+  handle.addEventListener('pointerdown', (e) => {
+    if (!window.matchMedia('(max-width: 740px)').matches) return;
+    e.preventDefault();
+    handle.setPointerCapture(e.pointerId);
+    handle.classList.add('dragging');
+    const startY = e.clientY;
+    const startHeight = sidebar.getBoundingClientRect().height;
+    const onMove = (ev) => {
+      const maxH = Math.max(DRAG_MIN_H, window.innerHeight - 100);
+      const h = Math.min(maxH, Math.max(DRAG_MIN_H, startHeight + startY - ev.clientY));
+      sidebar.style.height = h + 'px';
+      sidebar.style.maxHeight = 'none';
+    };
+    const onUp = () => {
+      handle.classList.remove('dragging');
+      handle.removeEventListener('pointermove', onMove);
+      handle.removeEventListener('pointerup', onUp);
+      handle.removeEventListener('pointercancel', onUp);
+    };
+    handle.addEventListener('pointermove', onMove);
+    handle.addEventListener('pointerup', onUp);
+    handle.addEventListener('pointercancel', onUp);
+  });
+  window.addEventListener('resize', () => {
+    if (window.matchMedia('(min-width: 741px)').matches) {
+      sidebar.style.height = '';
+      sidebar.style.maxHeight = '';
+    }
+  });
+}
+
 // ── Printer toggle (per printer, from tab) ──
 
 async function togglePrinter(printerId) {
@@ -589,6 +674,7 @@ async function togglePrinter(printerId) {
 // ── Boot ──
 init();
 connect();
+initSidebarDrag();
 </script>
 </body>
 </html>
